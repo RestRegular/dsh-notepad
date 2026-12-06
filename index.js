@@ -1,19 +1,24 @@
 /**
  * dsh-notepad — Host half.
  *
- * Stores one plain-text note per workspace in `<workspace>/.dsh/notepad.json`
- * and exposes it to the same-origin browser overlay through the loopback route
- * `/dsh-notepad/api/note`. Pasted images are written to the plugin-owned
- * directory `<workspace>/.dsh/notepad/images/` through `/dsh-notepad/api/image`.
+ * Stores one plain-text note per workspace in
+ * `<workspace>/.dsh/dsh-notepad/notepad.json` and exposes it to the same-origin
+ * browser overlay through the loopback route `/dsh-notepad/api/note`. Pasted
+ * images are written to the plugin-owned directory
+ * `<workspace>/.dsh/dsh-notepad/images/` through `/dsh-notepad/api/image`.
+ *
+ * 0.14 and earlier used `.dsh/notepad.json` plus `.dsh/notepad/images/`;
+ * `lib/store-migrate.js` copies that data forward on the first read of a
+ * workspace, so an upgrade needs no user action.
  *
  * Security:
  *   - only loopback requests with a same-origin (or absent) Origin are served;
  *   - the resolved root must be a registered workspace or the exact cwd of the
  *     requesting session;
- *   - the file paths themselves are fixed (`.dsh/notepad.json` and the image
- *     directory), so the route cannot be used to read or write arbitrary
- *     workspace files. Image uploads must be a supported raster format whose
- *     bytes match the declared MIME type.
+ *   - the file paths themselves are fixed (`.dsh/dsh-notepad/notepad.json` and
+ *     the plugin image directory), so the route cannot be used to read or write
+ *     arbitrary workspace files. Image uploads must be a supported raster
+ *     format whose bytes match the declared MIME type.
  *
  * @module dsh-notepad
  */
@@ -45,7 +50,7 @@ import { openDetachedAppWindow } from './lib/app-window.js';
 const ROUTE = '/dsh-notepad/api';
 
 /** Plugin version mirrored in package.json. */
-const VERSION = '0.14.0';
+const VERSION = '0.15.0';
 
 /** Request body cap for note writes. */
 const BODY_LIMIT = 1024 * 1024;

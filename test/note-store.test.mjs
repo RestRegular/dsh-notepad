@@ -304,26 +304,26 @@ test('image references round-trip and render as Markdown in the body', async (t)
       id: 'a',
       text: '看截图',
       images: [
-        { path: '.dsh/notepad/images/a b.png', name: 'a b.png' },
+        { path: '.dsh/dsh-notepad/images/a b.png', name: 'a b.png' },
         { path: 'C:\\tmp\\x(1).png', name: 'x' },
       ],
     },
     { id: 'b', text: '', images: [{ path: 'only.png' }] },
   ]);
   assert.deepEqual(written.segments[0].images, [
-    { path: '.dsh/notepad/images/a b.png', name: 'a b.png' },
+    { path: '.dsh/dsh-notepad/images/a b.png', name: 'a b.png' },
     { path: 'C:/tmp/x(1).png', name: 'x' },
   ]);
   assert.deepEqual(written.segments[1].images, [{ path: 'only.png', name: 'only.png' }]);
   assert.equal(
     written.text,
-    '看截图\n![a b.png](.dsh/notepad/images/a%20b.png)\n![x](C:/tmp/x%281%29.png)\n\n![only.png](only.png)',
+    '看截图\n![a b.png](.dsh/dsh-notepad/images/a%20b.png)\n![x](C:/tmp/x%281%29.png)\n\n![only.png](only.png)',
   );
   assert.equal(imageMarkdown({ path: 'a#b?.png', name: '' }), '![a#b?.png](a%23b%3F.png)');
 
   const raw = JSON.parse(await readFile(notePath(root), 'utf8'));
   assert.equal(raw.version, NOTE_VERSION);
-  assert.deepEqual(raw.segments[0].images[0], { path: '.dsh/notepad/images/a b.png', name: 'a b.png' });
+  assert.deepEqual(raw.segments[0].images[0], { path: '.dsh/dsh-notepad/images/a b.png', name: 'a b.png' });
   const note = await readNote(root);
   assert.deepEqual(note.segments, written.segments);
 });

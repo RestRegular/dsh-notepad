@@ -376,7 +376,7 @@ globalThis.fetch = async (input, init = {}) => {
     return jsonResponse({
       ok: true,
       root: body.root,
-      path: `.dsh/notepad/images/uploaded-${uploadedImages}.png`,
+      path: `.dsh/dsh-notepad/images/uploaded-${uploadedImages}.png`,
       name: body.name ?? 'image.png',
       mime: body.mime ?? 'image/png',
       size: 4,
@@ -1165,7 +1165,7 @@ assert.ok(insertWithImages, 'image-bearing segment can still be inserted');
 await insertWithImages.element.props.onClick();
 assert.equal(
   inserted.at(-1).text,
-  '段改\n![picked.png](pics/picked.png)\n![clip.png](.dsh/notepad/images/uploaded-1.png)',
+  '段改\n![picked.png](pics/picked.png)\n![clip.png](.dsh/dsh-notepad/images/uploaded-1.png)',
   'insert appends path-based Markdown image references',
 );
 
@@ -1176,7 +1176,7 @@ const afterRemoveImage = await renderRounds(2);
 assert.ok(afterRemoveImage.text.includes('1 张图片'), 'removing a chip updates the footer count');
 assert.equal(afterRemoveImage.seen.filter(({ element }) => element.type === 'img').length, 1, 'removed image card is gone');
 assert.ok(
-  deletedImages.includes('.dsh/notepad/images/uploaded-1.png'),
+  deletedImages.includes('.dsh/dsh-notepad/images/uploaded-1.png'),
   'removing a plugin-owned image chip deletes its stored file',
 );
 await new Promise((resolve) => setTimeout(resolve, 650));

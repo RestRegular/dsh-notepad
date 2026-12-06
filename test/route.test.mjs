@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import os from 'node:os';
@@ -196,6 +196,25 @@ test('an unknown workspace is rejected', async (t) => {
   assert.equal(body.code, 'unknown-workspace');
 });
 
+test('the route reads a pre-0.15 note from the old location and serves it', async (t) => {
+  const root = await tempDir(t);
+  await mkdir(path.join(root, '.dsh'), { recursive: true });
+  await writeFile(path.join(root, '.dsh', 'notepad.json'), JSON.stringify({
+    version: 5,
+    segments: [{ id: 'a', text: '升级前写的笔记' }],
+  }), 'utf8');
+  const base = await serve(t, fakeContext({ workspaces: [{ path: root }] }));
+
+  const read = await (await fetch(`${base}/dsh-notepad/api/note?root=${encodeURIComponent(root)}&sessionId=s1`)).json();
+  assert.deepEqual(read.segments.map((segment) => segment.text), ['升级前写的笔记']);
+  const migrated = JSON.parse(await readFile(notePath(root), 'utf8'));
+  assert.equal(migrated.segments[0].text, '升级前写的笔记');
+  assert.ok(
+    await readFile(path.join(root, '.dsh', 'notepad.json'), 'utf8'),
+    'the old file is still readable after the copy',
+  );
+});
+
 test('unknown endpoints and methods are rejected', async (t) => {
   const base = await serve(t, fakeContext());
   assert.equal((await fetch(`${base}/dsh-notepad/api/nope`)).status, 404);
@@ -272,7 +291,7 @@ test('POST image writes under the plugin directory and returns a workspace path'
   assert.equal(body.ok, true);
   assert.equal(body.mime, 'image/png');
   assert.equal(body.size, Buffer.from(PNG_BASE64, 'base64').byteLength);
-  assert.match(body.path, /^\.dsh\/notepad\/images\/[a-z0-9]+-[0-9a-f]+-shot\.png$/u);
+  assert.match(body.path, /^\.dsh\/dsh-notepad\/images\/[a-z0-9]+-[0-9a-f]+-shot\.png$/u);
   const saved = await readFile(path.join(root, ...body.path.split('/')));
   assert.deepEqual(saved, Buffer.from(PNG_BASE64, 'base64'));
 
@@ -339,7 +358,7 @@ test('DELETE image removes only files owned by the plugin directory', async (t) 
   const outside = await fetch(`${base}/dsh-notepad/api/image`, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ root, sessionId: 's1', path: '.dsh/notepad.json' }),
+    body: JSON.stringify({ root, sessionId: 's1', path: '.dsh/dsh-notepad/notepad.json' }),
   });
   assert.equal(outside.status, 403);
   assert.equal((await outside.json()).code, 'not-owned');

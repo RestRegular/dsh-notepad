@@ -136,7 +136,7 @@ test('only serves images inside the workspace notepad directory', async (t) => {
   t.after(() => shutdownDetachedServer());
   const root = await tempRoot(t);
   const ctx = fakeContext(root);
-  const images = path.join(root, '.dsh', 'notepad', 'images');
+  const images = path.join(root, '.dsh', 'dsh-notepad', 'images');
   await mkdir(images, { recursive: true });
   await writeFile(path.join(images, 'pixel.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   await writeFile(path.join(root, 'secret.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
@@ -145,14 +145,14 @@ test('only serves images inside the workspace notepad directory', async (t) => {
   const { url } = await registerDetachedRoot(ctx, root);
   const token = tokenOf(url);
   const base = `http://127.0.0.1:${currentDetachedPort()}`;
-  const good = await fetch(`${base}/api/image?token=${token}&root=${encodeURIComponent(root)}&path=${encodeURIComponent('.dsh/notepad/images/pixel.png')}`);
+  const good = await fetch(`${base}/api/image?token=${token}&root=${encodeURIComponent(root)}&path=${encodeURIComponent('.dsh/dsh-notepad/images/pixel.png')}`);
   assert.equal(good.status, 200);
   assert.equal(good.headers.get('content-type'), 'image/png');
 
   const escape = await fetch(`${base}/api/image?token=${token}&root=${encodeURIComponent(root)}&path=${encodeURIComponent('secret.png')}`);
   assert.equal(escape.status, 403);
 
-  const missing = await fetch(`${base}/api/image?token=${token}&root=${encodeURIComponent(root)}&path=${encodeURIComponent('.dsh/notepad/images/nope.png')}`);
+  const missing = await fetch(`${base}/api/image?token=${token}&root=${encodeURIComponent(root)}&path=${encodeURIComponent('.dsh/dsh-notepad/images/nope.png')}`);
   assert.equal(missing.status, 404);
 });
 

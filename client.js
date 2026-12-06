@@ -18,7 +18,7 @@
  *   - active segments can be multi-selected for batch insert / replace /
  *     send / archive, with one-click select-all.
  *
- * Data lives on the Host side at `<workspace>/.dsh/notepad.json` through the
+ * Data lives on the Host side at `<workspace>/.dsh/dsh-notepad/notepad.json` through the
  * same-origin route `/dsh-notepad/api/note`; the widget's position, size,
  * collapsed/hidden state and archive visibility are kept in localStorage.
  *
@@ -543,7 +543,7 @@ window.__ModuleLoader__.load({
         imageUploading: '图片处理中…',
         images: '{n} 张图片',
         dropImage: '松开以添加图片',
-        imagePasteSaved: '已保存到 .dsh/notepad/images',
+        imagePasteSaved: '已保存到 .dsh/dsh-notepad/images',
         settingsTab: '记事本',
         settingsTitle: '记事本设置',
         settingsIntro: '所有修改即时生效。',
@@ -787,7 +787,7 @@ window.__ModuleLoader__.load({
         imageUploading: 'Processing image…',
         images: '{n} image(s)',
         dropImage: 'Drop to add the image',
-        imagePasteSaved: 'Saved under .dsh/notepad/images',
+        imagePasteSaved: 'Saved under .dsh/dsh-notepad/images',
         settingsTab: 'Notepad',
         settingsTitle: 'Notepad settings',
         settingsIntro: 'Changes apply immediately.',
