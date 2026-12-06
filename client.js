@@ -967,6 +967,50 @@ window.__ModuleLoader__.load({
       );
     }
 
+    // 16-grid line art of the notepad, shared by the `settings.section.icon`
+    // slot and the DOM fallback below. One geometry, two renderers.
+    const NAV_VIEW_BOX = '0 0 16 16';
+    const NAV_DOM = [
+      {
+        tag: 'rect',
+        attrs: {
+          x: '2.2', y: '1.9', width: '11.6', height: '12.2', rx: '2.2',
+          fill: 'none', stroke: 'currentColor', 'stroke-width': '1.3',
+        },
+      },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M5.2 5.8h5.6M5.2 8.2h5.6M5.2 10.6h3.4',
+          fill: 'none', stroke: 'currentColor', 'stroke-width': '1.3',
+          'stroke-linecap': 'round', 'data-dsh-notepad-logo': '1',
+        },
+      },
+    ];
+
+    /** SVG attribute names as React props (data-* / aria-* stay verbatim). */
+    function reactAttrs(attrs) {
+      const props = {};
+      for (const [name, value] of Object.entries(attrs ?? {})) {
+        if (name.startsWith('data-') || name.startsWith('aria-')) props[name] = value;
+        else props[name.replace(/-([a-z])/gu, (_, letter) => letter.toUpperCase())] = value;
+      }
+      return props;
+    }
+
+    /**
+     * Settings navigation glyph: the host draws the row (button, label,
+     * 16px cell) and only wants the picture, so this returns bare line art.
+     * Props are the slot's `{ size, active }`.
+     */
+    function NotepadNavIcon({ size = 16 }) {
+      return h(
+        Svg,
+        { size, viewBox: NAV_VIEW_BOX },
+        NAV_DOM.map(({ tag, attrs }) => h(tag, reactAttrs(attrs))),
+      );
+    }
+
     /** Arrow pointing to the bottom-left corner. */
     function InsertIcon({ size = 16 }) {
       return h(
@@ -7459,37 +7503,73 @@ body[data-ds-dark-theme] .dsh-np-seg[data-archived=true]{opacity:.7}
     // Settings navigation icon
     // ------------------------------------------------------------------
     const NAV_ICON_NS = 'http://www.w3.org/2000/svg';
-    const NAV_VIEW_BOX = '0 0 16 16';
-    /** 16-grid line icon of the notepad, matching the host nav stroke style. */
-    const NAV_DOM = [
-      {
-        tag: 'rect',
-        attrs: {
-          x: '2.2', y: '1.9', width: '11.6', height: '12.2', rx: '2.2',
-          fill: 'none', stroke: 'currentColor', 'stroke-width': '1.3',
-        },
-      },
-      {
-        tag: 'path',
-        attrs: {
-          d: 'M5.2 5.8h5.6M5.2 8.2h5.6M5.2 10.6h3.4',
-          fill: 'none', stroke: 'currentColor', 'stroke-width': '1.3',
-          'stroke-linecap': 'round', 'data-dsh-notepad-logo': '1',
-        },
-      },
-    ];
 
     function navSvgNode({ tag, attrs, children }) {
       const node = document.createElementNS(NAV_ICON_NS, tag);
       for (const [name, value] of Object.entries(attrs ?? {})) node.setAttribute(name, String(value));
+      // Marks DOM-fallback art so it can be withdrawn once the host's own
+      // `settings.section.icon` seat takes over the row.
+      node.setAttribute('data-dsh-notepad-fallback', '1');
       for (const child of children ?? []) node.appendChild(navSvgNode(child));
       return node;
     }
 
+    /** Whether an <svg> already carries the notepad line art (either renderer). */
+    function hasNotepadArt(svg) {
+      return typeof svg?.querySelector === 'function'
+        && svg.querySelector('[data-dsh-notepad-logo]') !== null;
+    }
+
+    /**
+     * Paint the notepad line art into an existing <svg> root. Shapes must go
+     * inside an <svg>: attaching rect/path to the host's `display: contents`
+     * wrapper span produces elements the browser never renders (a 0×0 box, an
+     * empty cell), which is exactly how the row lost its icon before.
+     * @param {Element|null|undefined} svg - the glyph's svg root.
+     */
     function paintNotepadNavIcon(svg) {
-      if (svg.querySelector('[data-dsh-notepad-logo]') !== null) return;
+      if (svg === null || svg === undefined) return;
+      if (hasNotepadArt(svg)) return;
       svg.setAttribute('viewBox', NAV_VIEW_BOX);
+      svg.setAttribute('fill', 'none');
+      svg.removeAttribute?.('data-icon');
       svg.replaceChildren(...NAV_DOM.map(navSvgNode));
+    }
+
+    /**
+     * Resolve the <svg> the glyph belongs in, creating one when the host left
+     * only the empty wrapper span (no declared icon slot on that host line).
+     * @param {Element|null|undefined} cell - the host's nav-icon wrapper.
+     * @returns {Element|null} the svg root, or null when the DOM cannot host one.
+     */
+    function ensureNotepadNavSvg(cell) {
+      if (cell === null || cell === undefined) return null;
+      const existing = typeof cell.querySelector === 'function' ? cell.querySelector('svg') : null;
+      if (existing !== null && existing !== undefined) return existing;
+      if (typeof document === 'undefined' || typeof document.createElementNS !== 'function'
+        || typeof cell.replaceChildren !== 'function') return null;
+      const svg = document.createElementNS(NAV_ICON_NS, 'svg');
+      svg.setAttribute('width', '16');
+      svg.setAttribute('height', '16');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('data-dsh-notepad-fallback-svg', '1');
+      cell.replaceChildren(svg);
+      return svg;
+    }
+
+    /** The host declared `settings.section.icon` and our glyph is registered there. */
+    let officialNavIcon = false;
+
+    /** Withdraw anything the DOM fallback painted before the official seat took over. */
+    function clearFallbackNavArt() {
+      try {
+        if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+        for (const svg of document.querySelectorAll('[data-dsh-notepad-fallback-svg]')) svg.remove?.();
+        for (const node of document.querySelectorAll('[data-dsh-notepad-fallback]')) node.remove?.();
+      } catch {
+        /* Leaving a stray node is cosmetic; the official glyph still renders. */
+      }
     }
 
     /**
@@ -7497,10 +7577,15 @@ body[data-ds-dark-theme] .dsh-np-seg[data-archived=true]{opacity:.7}
      * our own row only, identified by the current translated label, with the
      * plugin's notepad line art. If the host class names change, nothing is
      * touched and the original gear remains.
+     * @param {() => string} labelOf - the row label in the active locale.
+     * @param {() => boolean} [ownsGlyph] - true once the official icon slot
+     *   renders this row, which retires the DOM fallback.
      */
-    function wrapSettingsNav(labelOf) {
+    function wrapSettingsNav(labelOf, ownsGlyph = () => officialNavIcon) {
       const paint = () => {
         try {
+          // The official icon slot owns the glyph whenever the host has one.
+          if (ownsGlyph()) return;
           if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
           const label = typeof labelOf === 'function' ? labelOf() : labelOf;
           for (const cell of document.querySelectorAll('[class*="_navCell"]')) {
@@ -7508,7 +7593,7 @@ body[data-ds-dark-theme] .dsh-np-seg[data-archived=true]{opacity:.7}
             if (text !== label) continue;
             cell.classList?.add('dsh-notepad-nav');
             const icon = cell.querySelector('[class*="_navIcon"]');
-            if (icon !== null && icon !== undefined) paintNotepadNavIcon(icon);
+            paintNotepadNavIcon(ensureNotepadNavSvg(icon));
           }
         } catch {
           /* Keep the host gear if the DOM shape changes. */
@@ -7732,6 +7817,32 @@ body[data-ds-dark-theme] .dsh-np-seg[data-archived=true]{opacity:.7}
         );
       } catch (error) {
         console.warn('[dsh-notepad] could not register settings.section:', error?.message ?? error);
+      }
+
+      // Settings sidebar glyph, through the host's own icon seat: the row is
+      // addressed by the section id (`only: 'notepad'`), so other sections
+      // keep their glyphs. Hosts without this slot never run the callback and
+      // fall back to the DOM path above.
+      try {
+        ctx.effect(
+          () => slots.inject('settings.section.icon', () => {
+            // The official seat wins: stop the fallback from repainting a row
+            // React now owns, and withdraw whatever it painted earlier.
+            officialNavIcon = true;
+            clearFallbackNavArt();
+            const dispose = slots.register(
+              { name: 'settings.section.icon', id: 'notepad' },
+              (props) => h(NotepadNavIcon, { size: props?.size ?? 16 }),
+            );
+            return () => {
+              officialNavIcon = false;
+              dispose();
+            };
+          }),
+          'dsh-notepad: settings section icon',
+        );
+      } catch (error) {
+        console.warn('[dsh-notepad] could not register settings.section.icon:', error?.message ?? error);
       }
     }
 

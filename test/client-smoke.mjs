@@ -190,6 +190,7 @@ const documentShim = {
       attributes: {},
       children: [],
       setAttribute(name, value) { this.attributes[name] = value; },
+      removeAttribute(name) { delete this.attributes[name]; },
       appendChild(child) { this.children.push(child); return child; },
       replaceChildren(...children) { this.children = children; },
       querySelector(selector) {
@@ -631,7 +632,7 @@ const ctx = {
 
 face.apply(ctx);
 
-assert.deepEqual(injected, ['shell.overlay', 'settings.section']);
+assert.deepEqual(injected, ['shell.overlay', 'settings.section', 'settings.section.icon']);
 // Workspace resolution feeds the live sidebar badge: a stale / differently
 // spelled path must not leave the current Workspace without an id.
 const resolveWorkspaceId = face.__test.resolveWorkspaceId;
@@ -707,25 +708,113 @@ const settingsRegistration = registrations.find((entry) => entry.options.name ==
 assert.ok(settingsRegistration, 'registers a settings.section tab');
 assert.equal(settingsRegistration.options.id, 'notepad');
 
-// Settings sidebar icon: a 16-grid single-color line drawing, not the host gear.
-const navSvg = documentShim.createElementNS('http://www.w3.org/2000/svg', 'svg');
-face.__test.paintNotepadNavIcon(navSvg);
-assert.equal(navSvg.attributes.viewBox, '0 0 16 16', 'the nav icon uses the host 16-grid viewBox');
-assert.equal(navSvg.children.length, 2, 'the nav icon is a frame plus note lines');
-assert.equal(navSvg.children[0].attributes.stroke, 'currentColor');
-assert.equal(navSvg.children[1].attributes['stroke-width'], '1.3');
-const markedCells = [];
-const navCell = {
+// Settings sidebar icon, path 1: the host's own `settings.section.icon` seat.
+// Its id must equal the section id (the shell renders the cell with `only`).
+const iconRegistration = registrations.find((entry) => entry.options.name === 'settings.section.icon');
+assert.ok(iconRegistration, 'registers settings.section.icon');
+assert.equal(iconRegistration.options.id, 'notepad', 'the icon is addressed by the section id');
+// The slot component is hook-free, so unwrap it directly: slot -> Svg -> svg.
+const iconElement = iconRegistration.component({ size: 16, active: false });
+const iconWrapperElement = iconElement.type(iconElement.props);
+const iconSvg = iconWrapperElement.type(iconWrapperElement.props);
+assert.equal(iconSvg.type, 'svg', 'the slot renders a real svg root');
+assert.equal(iconSvg.props.width, 16);
+assert.equal(iconSvg.props.viewBox, '0 0 16 16', 'the nav icon uses the host 16-grid viewBox');
+const iconShapes = iconSvg.props.children;
+assert.equal(iconShapes.length, 2, 'the nav icon is a frame plus note lines');
+assert.equal(iconShapes[0].type, 'rect');
+assert.equal(iconShapes[0].props.stroke, 'currentColor');
+assert.equal(iconShapes[0].props.strokeWidth, '1.3');
+assert.equal(iconShapes[1].type, 'path');
+assert.equal(iconShapes[1].props.d, 'M5.2 5.8h5.6M5.2 8.2h5.6M5.2 10.6h3.4');
+assert.equal(iconShapes[1].props.strokeLinecap, 'round', 'kebab attributes become React props');
+assert.equal(iconShapes[1].props['data-dsh-notepad-logo'], '1', 'data-* attributes stay verbatim');
+
+// Path 2: the DOM fallback. Shapes must land inside an <svg> — attaching them
+// to the host's `display: contents` wrapper span renders nothing at all.
+function navWrapper(inner) {
+  return {
+    tagName: 'SPAN',
+    children: inner === undefined ? [] : [inner],
+    querySelector(selector) {
+      if (selector === 'svg') return this.children[0] ?? null;
+      if (selector === '[data-dsh-notepad-logo]') {
+        return (this.children[0]?.children ?? []).some((child) => child.attributes['data-dsh-notepad-logo'] !== undefined) ? {} : null;
+      }
+      return null;
+    },
+    replaceChildren(...children) { this.children = children; },
+  };
+}
+const hostSvg = documentShim.createElementNS('http://www.w3.org/2000/svg', 'svg');
+hostSvg.setAttribute('data-icon', 'dsw-icon-settings-outline-medium');
+const hostWrapper = navWrapper(hostSvg);
+const paintedCell = {
   textContent: '记事本',
-  classList: { add(name) { markedCells.push(name); } },
-  querySelector(selector) { return selector.includes('_navIcon') ? navSvg : null; },
+  classList: { add() {} },
+  querySelector(selector) { return selector.includes('_navIcon') ? hostWrapper : null; },
 };
 const originalQuerySelectorAll = documentShim.querySelectorAll;
-documentShim.querySelectorAll = (selector) => selector.includes('_navCell') ? [navCell] : originalQuerySelectorAll.call(documentShim, selector);
-const stopNav = face.__test.wrapSettingsNav(() => '记事本');
+documentShim.querySelectorAll = (selector) => selector.includes('_navCell') ? [paintedCell] : originalQuerySelectorAll.call(documentShim, selector);
+// `ownsGlyph: () => false` = the host declared no icon slot, so the DOM path
+// is the only renderer (with the official seat live it stays out of the way).
+const stopNav = face.__test.wrapSettingsNav(() => '记事本', () => false);
+documentShim.querySelectorAll = originalQuerySelectorAll;
+stopNav();
+assert.equal(hostWrapper.children.length, 1, 'the wrapper span is left with a single svg child');
+assert.equal(hostWrapper.children[0], hostSvg, 'the host svg root is reused, not replaced');
+assert.equal(hostSvg.attributes.viewBox, '0 0 16 16');
+assert.equal(hostSvg.attributes.fill, 'none');
+assert.equal(hostSvg.attributes['data-icon'], undefined, 'the host glyph id is dropped with its shapes');
+assert.equal(hostSvg.children.length, 2, 'the line art lives inside the svg root');
+assert.equal(hostSvg.children[0].attributes.stroke, 'currentColor');
+assert.equal(hostSvg.children[1].attributes['stroke-width'], '1.3');
+
+// A host that declares no icon slot leaves the wrapper empty: fill it with a
+// complete svg instead of writing shapes into the span.
+const emptyWrapper = navWrapper(undefined);
+const emptyCell = {
+  textContent: '记事本',
+  classList: { add() {} },
+  querySelector(selector) { return selector.includes('_navIcon') ? emptyWrapper : null; },
+};
+documentShim.querySelectorAll = (selector) => selector.includes('_navCell') ? [emptyCell] : originalQuerySelectorAll.call(documentShim, selector);
+const stopEmptyNav = face.__test.wrapSettingsNav(() => '记事本', () => false);
+documentShim.querySelectorAll = originalQuerySelectorAll;
+stopEmptyNav();
+assert.equal(emptyWrapper.children.length, 1, 'an empty icon wrapper gets exactly one svg');
+const created = emptyWrapper.children[0];
+assert.equal(created.tagName, 'SVG');
+assert.equal(created.attributes.width, '16');
+assert.equal(created.attributes.viewBox, '0 0 16 16');
+assert.equal(created.children.length, 2, 'the created svg carries the line art');
+
+const markedCells = [];
+const markCell = {
+  textContent: '记事本',
+  classList: { add(name) { markedCells.push(name); } },
+  querySelector() { return navWrapper(documentShim.createElementNS('http://www.w3.org/2000/svg', 'svg')); },
+};
+documentShim.querySelectorAll = (selector) => selector.includes('_navCell') ? [markCell] : originalQuerySelectorAll.call(documentShim, selector);
+const stopMark = face.__test.wrapSettingsNav(() => '记事本', () => false);
 documentShim.querySelectorAll = originalQuerySelectorAll;
 assert.ok(markedCells.includes('dsh-notepad-nav'), 'only our settings nav row is marked');
-stopNav();
+stopMark();
+
+// Once the official icon seat owns the row, the fallback must stand down and
+// leave React's svg alone.
+const untouched = navWrapper(documentShim.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+const untouchedCell = {
+  textContent: '记事本',
+  classList: { add() {} },
+  querySelector(selector) { return selector.includes('_navIcon') ? untouched : null; },
+};
+documentShim.querySelectorAll = (selector) => selector.includes('_navCell') ? [untouchedCell] : originalQuerySelectorAll.call(documentShim, selector);
+const stopOwned = face.__test.wrapSettingsNav(() => '记事本', () => true);
+documentShim.querySelectorAll = originalQuerySelectorAll;
+stopOwned();
+assert.equal(untouched.children[0].attributes.viewBox, undefined,
+  'the DOM fallback does not paint over the officially registered glyph');
 
 // ---------------------------------------------------------------------------
 // Render + interactions
